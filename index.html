@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sudoku via Coloração de Grafos</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Bordas grossas para delimitar as regiões 3x3 */
+    .cell-border-right { border-right: 3px solid #1e293b !important; }
+    .cell-border-bottom { border-bottom: 3px solid #1e293b !important; }
+    .sudoku-grid { border: 3px solid #1e293b; }
+    .cell {
+      aspect-ratio: 1 / 1;
+      transition: background-color 0.15s ease, transform 0.1s ease;
+      user-select: none;
+    }
+    .cell:active { transform: scale(0.95); }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col items-center py-6 px-4 font-sans">
+  <header class="max-w-3xl w-full text-center mb-6">
+    <h1 class="text-2xl sm:text-3xl font-bold text-slate-900">Sudoku por Coloração de Grafos</h1>
+    <p class="text-sm sm:text-base text-slate-600 mt-1">
+      Modelagem G = (V, E) com 81 vértices, 9 cores e Backtracking com heurística MRV
+    </p>
+  </header>
+  <main class="max-w-4xl w-full grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+    
+    <!-- Painel do Tabuleiro (7 colunas no desktop) -->
+    <div class="lg:col-span-7 flex flex-col items-center bg-white p-4 sm:p-6 rounded-2xl shadow-md w-full">
+      
+      <!-- Legenda Visual -->
+      <div class="flex flex-wrap justify-center gap-4 text-xs sm:text-sm mb-4">
+        <span class="flex items-center gap-1.5">
+          <span class="w-3.5 h-3.5 rounded bg-slate-200 border border-slate-400 inline-block"></span>
+          <strong>Pista Inicial</strong> (Pré-colorido)
+        </span>
+        <span class="flex items-center gap-1.5">
+          <span class="w-3.5 h-3.5 rounded bg-blue-50 border border-blue-400 inline-block"></span>
+          <span class="text-blue-600 font-bold">Cor Encontrada</span> (Algoritmo)
+        </span>
+        <span class="flex items-center gap-1.5">
+          <span class="w-3.5 h-3.5 rounded bg-amber-100 border border-amber-400 inline-block"></span>
+          Vértices Adjacentes N(v)
+        </span>
+      </div>
+      <!-- Grade 9x9 -->
+      <div id="grid-container" class="sudoku-grid grid grid-cols-9 w-full max-w-[420px] bg-white shadow-sm">
+        <!-- Células geradas via JS -->
+      </div>
+      <!-- Teclado numérico para modo manual (Mobile/Desktop) -->
+      <div class="mt-4 w-full max-w-[420px]">
+        <p class="text-xs text-slate-500 text-center mb-2">Clique em uma célula para ver suas arestas (vizinhos) ou inserir cor manualmente:</p>
+        <div class="grid grid-cols-10 gap-1">
+          <button onclick="setManualValue(1)" class="py-2 bg-slate-100 hover:bg-slate-200 rounded font-bold text-slate-700">1</button>
+          <button onclick="setManualValue(2)" class="py-2 bg-slate-100 hover:bg-slate-200 rounded font-bold text-slate-700">2</button>
+          <button onclick="setManualValue(3)" class="py-2 bg-slate-100 hover:bg-slate-200 rounded font-bold text-slate-700">3</button>
+          <button onclick="setManualValue(4)" class="py-2 bg-slate-100 hover:bg-slate-200 rounded font-bold text-slate-700">4</button>
+          <button onclick="setManualValue(5)" class="py-2 bg-slate-100 hover:bg-slate-200 rounded font-bold text-slate-700">5</button>
+          <button onclick="setManualValue(6)" class="py-2 bg-slate-100 hover:bg-slate-200 rounded font-bold text-slate-700">6</button>
+          <button onclick="setManualValue(7)" class="py-2 bg-slate-100 hover:bg-slate-200 rounded font-bold text-slate-700">7</button>
+          <button onclick="setManualValue(8)" class="py-2 bg-slate-100 hover:bg-slate-200 rounded font-bold text-slate-700">8</button>
+          <button onclick="setManualValue(9)" class="py-2 bg-slate-100 hover:bg-slate-200 rounded font-bold text-slate-700">9</button>
+          <button onclick="setManualValue(0)" class="py-2 bg-rose-100 hover:bg-rose-200 rounded font-bold text-rose-700" title="Limpar célula">✕</button>
+        </div>
+      </div>
+    </div>
+    <!-- Painel de Controle e Métricas (5 colunas no desktop) -->
+    <div class="lg:col-span-5 flex flex-col gap-4 w-full">
+      
+      <!-- Controles de Geração -->
+      <div class="bg-white p-5 rounded-2xl shadow-md">
+        <h2 class="text-lg font-bold text-slate-800 mb-3">1. Parâmetros do Grafo</h2>
+        
+        <label for="clues-slider" class="flex justify-between text-sm font-medium text-slate-700 mb-1">
+          <span>Quantidade de Pistas Iniciais:</span>
+          <span id="clues-value" class="text-indigo-600 font-bold text-base">30</span>
+        </label>
+        <input id="clues-slider" type="range" min="17" max="81" value="30" 
+               class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-indigo-600"
+               oninput="document.getElementById('clues-value').innerText = this.value">
+        <div class="flex justify-between text-xs text-slate-400 mt-1">
+          <span>17 (Mínimo teórico)</span>
+          <span>81 (Completo)</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-5">
+          <button onclick="generateBoard()" 
+                  class="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl shadow transition">
+            Gerar Tabuleiro
+          </button>
+          <button onclick="solveBoard()" 
+                  class="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl shadow transition">
+            Resolver Grafo
+          </button>
+        </div>
+        <button onclick="resetToClues()" 
+                class="w-full mt-2.5 py-2 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium rounded-xl transition">
+          Limpar Cores Encontradas
+        </button>
+      </div>
+      <!-- Métricas da Coloração -->
+      <div class="bg-white p-5 rounded-2xl shadow-md">
+        <h2 class="text-lg font-bold text-slate-800 mb-3">2. Métricas da Coloração</h2>
+        <div class="space-y-2.5 text-sm">
+          <div class="flex justify-between py-1.5 border-b border-slate-100">
+            <span class="text-slate-600">Status do Tabuleiro:</span>
+            <span id="status-text" class="font-semibold text-slate-800">Aguardando geração...</span>
+          </div>
+          <div class="flex justify-between py-1.5 border-b border-slate-100">
+            <span class="text-slate-600">Tempo de Execução:</span>
+            <span id="time-text" class="font-mono font-bold text-indigo-600">-</span>
+          </div>
+          <div class="flex justify-between py-1.5 border-b border-slate-100">
+            <span class="text-slate-600">Tentativas (Atribuições):</span>
+            <span id="attempts-text" class="font-mono font-semibold text-slate-800">-</span>
+          </div>
+          <div class="flex justify-between py-1.5 border-b border-slate-100">
+            <span class="text-slate-600">Retrocessos (Backtracks):</span>
+            <span id="backtracks-text" class="font-mono font-semibold text-slate-800">-</span>
+          </div>
+          <div class="flex justify-between py-1.5">
+            <span class="text-slate-600">Unicidade da Solução:</span>
+            <span id="uniqueness-text" class="font-semibold text-slate-800">-</span>
+          </div>
+        </div>
+      </div>
+      <!-- Inspetor de Vértice (Teoria dos Grafos) -->
+      <div class="bg-slate-800 text-slate-100 p-5 rounded-2xl shadow-md text-xs sm:text-sm">
+        <h3 class="font-bold text-amber-400 mb-1">Inspetor de Vértice v ∈ V</h3>
+        <p id="vertex-info" class="text-slate-300 leading-relaxed">
+          Selecione qualquer célula do tabuleiro para destacar os <strong>20 vértices adjacentes</strong> (grau Δ(G) = 20) e visualizar as cores proibidas.
+        </p>
+      </div>
+    </div>
+  </main>
+  <script>
+    // =========================================================================
+    // 1. MODELAGEM DO GRAFO G = (V, E)
+    // =========================================================================
+    const NUM_VERTICES = 81;
+    // Lista de adjacência: cada vértice (0..80) possui exatamente 20 vizinhos
+    const adj = Array.from({ length: NUM_VERTICES }, () => new Set());
+    function buildGraph() {
+      for (let v = 0; v < NUM_VERTICES; v++) {
+        const r1 = Math.floor(v / 9);
+        const c1 = v % 9;
+        const b1 = Math.floor(r1 / 3) * 3 + Math.floor(c1 / 3);
+        for (let u = 0; u < NUM_VERTICES; u++) {
+          if (u === v) continue;
+          const r2 = Math.floor(u / 9);
+          const c2 = u % 9;
+          const b2 = Math.floor(r2 / 3) * 3 + Math.floor(c2 / 3);
+          // Aresta existe se compartilham linha, coluna ou subgrade 3x3
+          if (r1 === r2 || c1 === c2 || b1 === b2) {
+            adj[v].add(u);
+          }
+        }
+      }
+    }
+    buildGraph();
+    // Estado da aplicação
+    let initialColors = new Array(NUM_VERTICES).fill(0); // Pistas (pré-coloração)
+    let currentColors = new Array(NUM_VERTICES).fill(0); // Estado atual do grafo
+    let selectedVertex = null;
+    // =========================================================================
+    // 2. ALGORITMO DE COLORAÇÃO (BACKTRACKING COM HEURÍSTICA MRV)
+    // =========================================================================
+    function getAvailableColors(v, colors) {
+      const used = new Set();
+      for (const neighbor of adj[v]) {
+        if (colors[neighbor] !== 0) {
+          used.add(colors[neighbor]);
+        }
+      }
+      const available = [];
+      for (let c = 1; c <= 9; c++) {
+        if (!used.has(c)) available.push(c);
+      }
+      return available;
+    }
+    // Heurística MRV (Minimum Remaining Values): escolhe o vértice não colorido
+    // com menor número de cores válidas disponíveis.
+    function selectNextVertexMRV(colors) {
+      let bestVertex = -1;
+      let minOptions = 10;
+      for (let v = 0; v < NUM_VERTICES; v++) {
+        if (colors[v] === 0) {
+          const options = getAvailableColors(v, colors).length;
+          if (options < minOptions) {
+            minOptions = options;
+            bestVertex = v;
+            if (minOptions <= 1) break; // Otimização: poda imediata
+          }
+        }
+      }
+      return bestVertex;
+    }
+    function colorGraph(colors, stats, randomizeColors = false) {
+      const v = selectNextVertexMRV(colors);
+      if (v === -1) return true; // Todos os 81 vértices foram coloridos!
+      let candidates = getAvailableColors(v, colors);
+      if (randomizeColors) {
+        // Embaralha cores para gerar tabuleiros aleatórios válidos
+        candidates.sort(() => Math.random() - 0.5);
+      }
+      for (const color of candidates) {
+        stats.attempts++;
+        colors[v] = color;
+        if (colorGraph(colors, stats, randomizeColors)) {
+          return true;
+        }
+        // Retrocesso (Backtrack)
+        colors[v] = 0;
+        stats.backtracks++;
+      }
+      return false;
+    }
+    // Conta até 2 soluções para verificar unicidade
+    function countSolutions(colors, limit = 2) {
+      const v = selectNextVertexMRV(colors);
+      if (v === -1) return 1;
+      let count = 0;
+      const candidates = getAvailableColors(v, colors);
+      for (const color of candidates) {
+        colors[v] = color;
+        count += countSolutions(colors, limit);
+        colors[v] = 0;
+        if (count >= limit) break;
+      }
+      return count;
+    }
+    // =========================================================================
+    // 3. GERAÇÃO ALEATÓRIA DE TABULEIRO VÁLIDO
+    // =========================================================================
+    function generateBoard() {
+      const numClues = parseInt(document.getElementById('clues-slider').value, 10);
+      
+      // 1. Gera uma coloração própria completa aleatória (garante >= 1 solução)
+      const fullBoard = new Array(NUM_VERTICES).fill(0);
+      colorGraph(fullBoard, { attempts: 0, backtracks: 0 }, true);
+      // 2. Seleciona aleatoriamente 'numClues' vértices para manter como pistas
+      const indices = Array.from({ length: NUM_VERTICES }, (_, i) => i);
+      indices.sort(() => Math.random() - 0.5);
+      const keptVertices = new Set(indices.slice(0, numClues));
+      initialColors = fullBoard.map((color, idx) => keptVertices.has(idx) ? color : 0);
+      currentColors = [...initialColors];
+      // Atualiza interface e métricas
+      document.getElementById('status-text').innerText = `Gerado (${numClues} pistas)`;
+      document.getElementById('status-text').className = "font-semibold text-indigo-600";
+      document.getElementById('time-text').innerText = "-";
+      document.getElementById('attempts-text').innerText = "-";
+      document.getElementById('backtracks-text').innerText = "-";
+      document.getElementById('uniqueness-text').innerText = "Clique em Resolver";
+      renderGrid();
+      if (selectedVertex !== null) inspectVertex(selectedVertex);
+    }
+    // =========================================================================
+    // 4. RESOLUÇÃO E MEDIÇÃO DE DESEMPENHO
+    // =========================================================================
+    function solveBoard() {
+      const workingColors = [...initialColors];
+      const stats = { attempts: 0, backtracks: 0 };
+      const t0 = performance.now();
+      const solved = colorGraph(workingColors, stats, false);
+      const t1 = performance.now();
+      if (solved) {
+        currentColors = workingColors;
+        const elapsed = (t1 - t0).toFixed(2);
+        // Verifica unicidade (com limite de tempo implícito para tabuleiros muito vazios)
+        const numClues = initialColors.filter(c => c !== 0).length;
+        let uniquenessMsg = "Não verificada (< 22 pistas)";
+        if (numClues >= 22) {
+          const solCount = countSolutions([...initialColors], 2);
+          uniquenessMsg = solCount === 1 ? "Solução Única ✔" : "Múltiplas Soluções";
+        }
+        document.getElementById('status-text').innerText = "Coloração Própria Completa ✔";
+        document.getElementById('status-text').className = "font-semibold text-emerald-600";
+        document.getElementById('time-text').innerText = `${elapsed} ms`;
+        document.getElementById('attempts-text').innerText = stats.attempts.toLocaleString('pt-BR');
+        document.getElementById('backtracks-text').innerText = stats.backtracks.toLocaleString('pt-BR');
+        document.getElementById('uniqueness-text').innerText = uniquenessMsg;
+      } else {
+        document.getElementById('status-text').innerText = "Sem solução válida ✖";
+        document.getElementById('status-text').className = "font-semibold text-rose-600";
+      }
+      renderGrid();
+      if (selectedVertex !== null) inspectVertex(selectedVertex);
+    }
+    function resetToClues() {
+      currentColors = [...initialColors];
+      document.getElementById('status-text').innerText = "Reiniciado para pistas iniciais";
+      document.getElementById('status-text').className = "font-semibold text-slate-700";
+      renderGrid();
+      if (selectedVertex !== null) inspectVertex(selectedVertex);
+    }
+    // =========================================================================
+    // 5. INTERFACE GRÁFICA E INTERAÇÃO
+    // =========================================================================
+    function renderGrid() {
+      const container = document.getElementById('grid-container');
+      container.innerHTML = '';
+      for (let v = 0; v < NUM_VERTICES; v++) {
+        const r = Math.floor(v / 9);
+        const c = v % 9;
+        const val = currentColors[v];
+        const isClue = initialColors[v] !== 0;
+        const cell = document.createElement('div');
+        cell.className = 'cell flex items-center justify-center text-lg sm:text-xl border border-slate-300 cursor-pointer ';
+        // Bordas internas das regiões 3x3
+        if (c === 2 || c === 5) cell.className += 'cell-border-right ';
+        if (r === 2 || r === 5) cell.className += 'cell-border-bottom ';
+        // Distinção visual: Pista inicial vs Cor encontrada pelo algoritmo
+        if (selectedVertex === v) {
+          cell.className += 'bg-indigo-200 ring-2 ring-inset ring-indigo-600 ';
+        } else if (selectedVertex !== null && adj[selectedVertex].has(v)) {
+          cell.className += 'bg-amber-100 ';
+        } else if (isClue) {
+          cell.className += 'bg-slate-200 ';
+        } else if (val !== 0) {
+          cell.className += 'bg-blue-50 ';
+        } else {
+          cell.className += 'bg-white hover:bg-slate-50 ';
+        }
+        // Estilo da fonte (Pista = Preto Negrito | Algoritmo = Azul)
+        if (isClue) {
+          cell.className += 'font-extrabold text-slate-900';
+        } else if (val !== 0) {
+          cell.className += 'font-bold text-blue-600';
+        }
+        cell.innerText = val === 0 ? '' : val;
+        cell.onclick = () => inspectVertex(v);
+        container.appendChild(cell);
+      }
+    }
+    function inspectVertex(v) {
+      selectedVertex = v;
+      renderGrid();
+      const r = Math.floor(v / 9) + 1;
+      const c = (v % 9) + 1;
+      const available = getAvailableColors(v, currentColors);
+      const isClue = initialColors[v] !== 0;
+      document.getElementById('vertex-info').innerHTML = `
+        <strong>Vértice v<sub>${v}</sub></strong> (Linha ${r}, Coluna ${c}) — 
+        ${isClue ? '<span class="text-slate-300 underline">Pista Fixa</span>' : '<span class="text-blue-300 underline">Vértice Variável</span>'}<br>
+        • Grau do vértice: <strong>20 vizinhos adjacentes</strong> (destacados em amarelo)<br>
+        • Cores válidas disponíveis agora: <strong>{ ${available.length > 0 ? available.join(', ') : 'Nenhuma'} }</strong>
+      `;
+    }
+    function setManualValue(num) {
+      if (selectedVertex === null) return;
+      if (initialColors[selectedVertex] !== 0) {
+        alert("Este vértice é uma pista inicial (pré-colorido) e não pode ser alterado.");
+        return;
+      }
+      currentColors[selectedVertex] = num;
+      inspectVertex(selectedVertex);
+    }
+    // Inicializa com um tabuleiro padrão ao abrir
+    window.onload = generateBoard;
+  </script>
+</body>
+</html>
